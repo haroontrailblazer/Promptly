@@ -54,6 +54,8 @@ export interface Settings {
   ollamaEnabled: boolean;
   /** Specific Ollama model; when unset the first installed model is used. */
   ollamaModel?: string;
+  /** Local AI: the small in-browser model (downloaded once from Hugging Face). */
+  localModelEnabled: boolean;
   model: string;
   openaiModel: string;
 }
@@ -64,6 +66,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   cloudEnabled: false,
   ollamaEnabled: false,
+  localModelEnabled: false,
   model: 'claude-sonnet-5',
   openaiModel: 'gpt-4o-mini',
 };

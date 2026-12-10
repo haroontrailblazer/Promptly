@@ -3,6 +3,7 @@ import {
   openaiImprove,
   ollamaImprove,
   improveWithBestProvider,
+  improveWithProviderInfo,
 } from '../../src/background/providers';
 import { NO_PROVIDER } from '../../src/shared/messages';
 import { DEFAULT_SETTINGS } from '../../src/shared/types';
@@ -94,6 +95,67 @@ describe('improveWithBestProvider', () => {
     expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe(
       'https://api.anthropic.com/v1/messages',
     );
+  });
+
+  it('uses the in-browser model when only Local AI is on', async () => {
+    const localModel = vi.fn(async () => 'small model rewrite');
+    const out = await improveWithProviderInfo(
+      'make website',
+      { ...DEFAULT_SETTINGS, localModelEnabled: true },
+      'make it formal',
+      { localModel },
+    );
+    expect(out).toEqual({ text: 'small model rewrite', source: 'local' });
+    expect(localModel).toHaveBeenCalledWith('make website', 'make it formal');
+  });
+
+  it('skips Local AI where no in-browser runner exists (the CLI)', async () => {
+    await expect(
+      improveWithBestProvider('x', { ...DEFAULT_SETTINGS, localModelEnabled: true }),
+    ).rejects.toThrow(NO_PROVIDER);
+  });
+
+  it('lets a configured cloud key win over Local AI', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ content: [{ type: 'text', text: 'claude rewrite' }] }), {
+            status: 200,
+          }),
+      ),
+    );
+    const localModel = vi.fn(async () => 'small model rewrite');
+    const out = await improveWithProviderInfo(
+      'x',
+      { ...DEFAULT_SETTINGS, cloudEnabled: true, apiKey: 'a', localModelEnabled: true },
+      undefined,
+      { localModel },
+    );
+    expect(out).toEqual({ text: 'claude rewrite', source: 'anthropic' });
+    expect(localModel).not.toHaveBeenCalled();
+  });
+
+  it('prefers a running Ollama over the small in-browser model', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL | Request) =>
+        String(url).endsWith('/api/tags')
+          ? new Response(JSON.stringify({ models: [{ name: 'llama3.2' }] }), { status: 200 })
+          : new Response(JSON.stringify({ message: { content: 'ollama rewrite' } }), {
+              status: 200,
+            }),
+      ),
+    );
+    const localModel = vi.fn(async () => 'small model rewrite');
+    const out = await improveWithProviderInfo(
+      'x',
+      { ...DEFAULT_SETTINGS, ollamaEnabled: true, localModelEnabled: true },
+      undefined,
+      { localModel },
+    );
+    expect(out.source).toBe('ollama');
+    expect(localModel).not.toHaveBeenCalled();
   });
 
   it('uses Ollama when only the local toggle is on', async () => {

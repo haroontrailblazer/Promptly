@@ -212,3 +212,59 @@ test('stays dormant on non-matched origins', async () => {
   expect(await page.locator('promptly-root').count()).toBe(0);
   await page.close();
 });
+
+type Rect = { x: number; y: number; width: number; height: number };
+const overlap = (a: Rect, b: Rect) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+const inside = (r: Rect, vp: { width: number; height: number }) =>
+  r.x >= 0 && r.y >= 0 && r.x + r.width <= vp.width && r.y + r.height <= vp.height;
+
+test('toolbar and panel stay in the window and off the prompt box', async () => {
+  const page = await context.newPage();
+  await page.goto('http://localhost:4173/textarea.html');
+  await typePrompt(page, '#chat', 'make website');
+  await expect(page.locator('.pl-badge')).toBeVisible({ timeout: 5000 });
+  await page.locator('.pl-score').click();
+  await expect(page.locator('.pl-card')).toBeVisible();
+  const vp = page.viewportSize()!;
+  const chat = (await page.locator('#chat').boundingBox())!;
+  const tool = (await page.locator('.pl-badge-wrap').boundingBox())!;
+  const card = (await page.locator('.pl-card').boundingBox())!;
+  expect(inside(tool, vp)).toBe(true);
+  expect(inside(card, vp)).toBe(true);
+  expect(overlap(tool, chat)).toBe(false);
+  expect(overlap(card, chat)).toBe(false);
+  expect(overlap(card, tool)).toBe(false);
+  await page.close();
+});
+
+test('toolbar moves off page buttons that sit above the prompt box', async () => {
+  const page = await context.newPage();
+  await page.goto('http://localhost:4173/crowded.html');
+  await typePrompt(page, '#chat', 'make website');
+  await expect(page.locator('.pl-badge')).toBeVisible({ timeout: 5000 });
+  const tool = (await page.locator('.pl-badge-wrap').boundingBox())!;
+  for (const button of await page.locator('#host-actions button').all()) {
+    expect(overlap(tool, (await button.boundingBox())!)).toBe(false);
+  }
+  expect(overlap(tool, (await page.locator('#chat').boundingBox())!)).toBe(false);
+  await page.close();
+});
+
+test('a dragged panel cannot leave the window', async () => {
+  const page = await context.newPage();
+  await page.goto('http://localhost:4173/textarea.html');
+  await typePrompt(page, '#chat', 'make website');
+  await expect(page.locator('.pl-badge')).toBeVisible({ timeout: 5000 });
+  await page.locator('.pl-score').click();
+  const head = page.locator('.pl-panel-head');
+  const box = (await head.boundingBox())!;
+  // Grab the header between the tabs and the buttons, then fling it off screen.
+  await page.mouse.move(box.x + box.width - 70, box.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(5000, 5000, { steps: 4 });
+  await page.mouse.up();
+  const vp = page.viewportSize()!;
+  expect(inside((await page.locator('.pl-card').boundingBox())!, vp)).toBe(true);
+  await page.close();
+});

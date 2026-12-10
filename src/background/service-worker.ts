@@ -1,4 +1,7 @@
-import { improveWithBestProvider } from './providers';
+import { improveWithProviderInfo } from './providers';
+import { localModelImprove, removeLocalModel, startLocalModelDownload } from './localModel';
+import { applyLoaderEvent, settleStatusOnStartup } from '../localai/model';
+import { updateLocalStatus } from '../shared/localStatus';
 import { getSettings } from '../shared/storage';
 import type { AuthResponse, BgRequest, LibraryResponse, TabMessage } from '../shared/messages';
 import {
@@ -14,6 +17,12 @@ import {
 
 chrome.runtime.onInstalled.addListener(() => {
   void getSettings(); // touch storage so defaults exist
+  void updateLocalStatus(settleStatusOnStartup);
+});
+
+// A browser restart ends any in-flight model download; don't show it as live.
+chrome.runtime.onStartup.addListener(() => {
+  void updateLocalStatus(settleStatusOnStartup);
 });
 
 const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
@@ -28,8 +37,13 @@ chrome.runtime.onMessage.addListener((msg: BgRequest, _sender, sendResponse) => 
       void (async () => {
         try {
           const settings = await getSettings();
-          const improved = await improveWithBestProvider(msg.prompt, settings, msg.instruction);
-          sendResponse({ type: 'CLOUD_IMPROVE_RESULT', ok: true, improved });
+          const { text, source } = await improveWithProviderInfo(
+            msg.prompt,
+            settings,
+            msg.instruction,
+            { localModel: localModelImprove },
+          );
+          sendResponse({ type: 'CLOUD_IMPROVE_RESULT', ok: true, improved: text, source });
         } catch (e) {
           sendResponse({
             type: 'CLOUD_IMPROVE_RESULT',
@@ -39,6 +53,22 @@ chrome.runtime.onMessage.addListener((msg: BgRequest, _sender, sendResponse) => 
         }
       })();
       return true;
+
+    case 'LOCAL_MODEL_DOWNLOAD':
+      // Answer at once; the download reports progress through storage.
+      void startLocalModelDownload();
+      sendResponse({ ok: true });
+      return;
+
+    case 'LOCAL_MODEL_REMOVE':
+      void removeLocalModel()
+        .then(() => sendResponse({ ok: true }))
+        .catch((e) => sendResponse({ ok: false, error: errMsg(e, 'Could not remove the model') }));
+      return true;
+
+    case 'LOCAL_MODEL_EVENT':
+      void updateLocalStatus((s) => applyLoaderEvent(s, msg.event));
+      return;
 
     case 'AUTH_STATUS':
       void (async () => {

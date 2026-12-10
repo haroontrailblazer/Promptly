@@ -1,0 +1,100 @@
+/*
+ * Promptly design tokens — the single source of truth for every surface:
+ * the in-page overlay (shadow root), the toolbar popup and the options page.
+ *
+ * Theme: every colour is written once with light-dark(). A surface opts in
+ * with the `pl-theme` class; `pl-light` / `pl-dark` force a scheme, and with
+ * neither the OS preference wins.
+ */
+.pl-theme {
+  color-scheme: light dark;
+
+  /* ---- Type ---- */
+  --pl-font:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', Roboto, Helvetica,
+    Arial, sans-serif;
+  --pl-mono: ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, 'Liberation Mono', monospace;
+  --pl-text-2xs: 10px;
+  --pl-text-xs: 11px;
+  --pl-text-sm: 12px;
+  --pl-text-md: 13px;
+  --pl-text-lg: 15px;
+  --pl-text-xl: 20px;
+  --pl-text-2xl: 28px;
+  --pl-weight-medium: 500;
+  --pl-weight-semibold: 600;
+  --pl-weight-bold: 700;
+  --pl-weight-heavy: 800;
+  --pl-leading: 1.5;
+  --pl-tracking-caps: 0.08em;
+
+  /* ---- Space (4 px grid) ---- */
+  --pl-space-1: 4px;
+  --pl-space-2: 8px;
+  --pl-space-3: 12px;
+  --pl-space-4: 16px;
+  --pl-space-5: 20px;
+  --pl-space-6: 24px;
+  --pl-space-8: 32px;
+
+  /* ---- Radius ---- */
+  --pl-radius-sm: 8px;
+  --pl-radius-md: 10px;
+  --pl-radius-lg: 14px;
+  --pl-radius-xl: 18px;
+  --pl-radius-pill: 999px;
+
+  /* ---- Motion ---- */
+  --pl-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --pl-dur-fast: 120ms;
+  --pl-dur: 180ms;
+  --pl-dur-slow: 320ms;
+
+  /* ---- Neutrals ---- */
+  --pl-ink: light-dark(#111318, #f2f3f5);
+  --pl-ink-2: light-dark(rgba(17, 19, 24, 0.68), rgba(242, 243, 245, 0.7));
+  --pl-ink-3: light-dark(rgba(17, 19, 24, 0.48), rgba(242, 243, 245, 0.5));
+  --pl-inverse: light-dark(#ffffff, #111318);
+  --pl-canvas: light-dark(#f4f5f7, #0c0d10);
+  --pl-surface: light-dark(#ffffff, #17191e);
+  --pl-glass: light-dark(rgba(255, 255, 255, 0.86), rgba(23, 25, 30, 0.84));
+  --pl-glass-strong: light-dark(rgba(255, 255, 255, 0.95), rgba(23, 25, 30, 0.93));
+  --pl-fill: light-dark(rgba(17, 19, 24, 0.045), rgba(242, 243, 245, 0.06));
+  --pl-fill-2: light-dark(rgba(17, 19, 24, 0.08), rgba(242, 243, 245, 0.11));
+  --pl-edge: light-dark(rgba(17, 19, 24, 0.12), rgba(242, 243, 245, 0.14));
+  --pl-edge-strong: light-dark(rgba(17, 19, 24, 0.24), rgba(242, 243, 245, 0.28));
+
+  /* ---- Accent (iris): focus, progress, AI moments. Primary actions stay ink. ---- */
+  --pl-accent: light-dark(#5b5bd6, #8b8dff);
+  --pl-accent-strong: light-dark(#4a4ac4, #a5a7ff);
+  --pl-accent-soft: light-dark(rgba(91, 91, 214, 0.12), rgba(139, 141, 255, 0.18));
+  --pl-accent-text: light-dark(#4343b3, #b4b6ff);
+
+  /* ---- Semantic: score bands and states ---- */
+  --pl-good: light-dark(#17803d, #2fb565);
+  --pl-good-soft: light-dark(rgba(23, 128, 61, 0.12), rgba(47, 181, 101, 0.18));
+  --pl-mid: light-dark(#b45309, #e08a1e);
+  --pl-mid-soft: light-dark(rgba(180, 83, 9, 0.12), rgba(224, 138, 30, 0.18));
+  --pl-low: light-dark(#d42a2a, #f0605d);
+  --pl-low-soft: light-dark(rgba(212, 42, 42, 0.1), rgba(240, 96, 93, 0.18));
+  /* Text on accent and band solids: white in light mode; dark in dark mode,
+     where the solids are bright and white text would fail contrast. */
+  --pl-on-solid: light-dark(#ffffff, #0c0d10);
+
+  /* ---- Elevation ---- */
+  --pl-shadow-color: light-dark(rgba(10, 12, 16, 0.16), rgba(0, 0, 0, 0.5));
+  --pl-shadow-color-2: light-dark(rgba(10, 12, 16, 0.08), rgba(0, 0, 0, 0.32));
+  --pl-shadow-sm: 0 1px 2px var(--pl-shadow-color-2);
+  --pl-shadow-md: 0 6px 18px var(--pl-shadow-color), 0 1px 4px var(--pl-shadow-color-2);
+  --pl-shadow-lg: 0 18px 44px var(--pl-shadow-color), 0 3px 10px var(--pl-shadow-color-2);
+  --pl-blur: blur(18px) saturate(1.7);
+
+  /* ---- Focus ---- */
+  --pl-ring: 0 0 0 3px var(--pl-accent-soft);
+}
+.pl-theme.pl-light {
+  color-scheme: light;
+}
+.pl-theme.pl-dark {
+  color-scheme: dark;
+}

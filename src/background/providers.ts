@@ -1,5 +1,5 @@
 import type { Settings } from '../shared/types';
-import { NO_PROVIDER } from '../shared/messages';
+import { NO_PROVIDER, type ProviderId } from '../shared/messages';
 import { cloudImprove, buildSystemPrompt } from './cloud';
 
 export async function openaiImprove(
@@ -69,21 +69,43 @@ export async function ollamaImprove(
   return text;
 }
 
+export interface ProviderDeps {
+  /** In-browser model runner. Only the extension has one; the CLI does not. */
+  localModel?: (prompt: string, instruction?: string) => Promise<string>;
+}
+
 /**
- * Provider priority: Anthropic key → OpenAI key → local Ollama.
- * Remote providers additionally require the cloudEnabled opt-in; Ollama only
- * its own toggle (localhost — nothing leaves the machine).
- * Throws NO_PROVIDER when nothing is configured.
+ * Provider priority: Anthropic key → OpenAI key → local Ollama → Local AI
+ * (the small in-browser model). Remote providers additionally require the
+ * cloudEnabled opt-in; Ollama and Local AI only their own toggles (nothing
+ * leaves the machine). Throws NO_PROVIDER when nothing is configured.
  */
+export async function improveWithProviderInfo(
+  prompt: string,
+  settings: Settings,
+  instruction?: string,
+  deps: ProviderDeps = {},
+): Promise<{ text: string; source: ProviderId }> {
+  if (settings.cloudEnabled && settings.apiKey) {
+    return { text: await cloudImprove(prompt, settings, instruction), source: 'anthropic' };
+  }
+  if (settings.cloudEnabled && settings.openaiKey) {
+    return { text: await openaiImprove(prompt, settings, instruction), source: 'openai' };
+  }
+  if (settings.ollamaEnabled) {
+    return { text: await ollamaImprove(prompt, settings, instruction), source: 'ollama' };
+  }
+  if (settings.localModelEnabled && deps.localModel) {
+    return { text: await deps.localModel(prompt, instruction), source: 'local' };
+  }
+  throw new Error(NO_PROVIDER);
+}
+
 export async function improveWithBestProvider(
   prompt: string,
   settings: Settings,
   instruction?: string,
+  deps?: ProviderDeps,
 ): Promise<string> {
-  if (settings.cloudEnabled && settings.apiKey) return cloudImprove(prompt, settings, instruction);
-  if (settings.cloudEnabled && settings.openaiKey) {
-    return openaiImprove(prompt, settings, instruction);
-  }
-  if (settings.ollamaEnabled) return ollamaImprove(prompt, settings, instruction);
-  throw new Error(NO_PROVIDER);
+  return (await improveWithProviderInfo(prompt, settings, instruction, deps)).text;
 }

@@ -1,57 +1,21 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, Ref } from 'react';
 import { useOverlayStore } from './store';
+import { bandOf } from './insights';
+import { BookOpenIcon, EllipsisIcon, PMark, SparklesIcon } from '../ui/icons';
 
-// Thick single-stroke "P" letterform (monochrome mark).
-export function PMark({ size = 15 }: { size?: number }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={size}
-      height={size}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="3.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M8 20V4h5a4.5 4.5 0 0 1 0 9H8" />
-    </svg>
-  );
-}
+export { PMark };
 
-function Sparkle() {
-  return (
-    <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
-      <path d="M12 2.5l2.1 6.1 6.4.4-5 4 1.6 6.2L12 15.7l-5.1 3.5L8.5 13l-5-4 6.4-.4L12 2.5z" />
-    </svg>
-  );
-}
-
-function Book() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="15"
-      height="15"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-    </svg>
-  );
-}
-
-// Pretty-Prompt-style pill toolbar anchored above the prompt input.
-export function Toolbar({ style }: { style: CSSProperties }) {
+/** Glass pill that floats next to the prompt box. */
+export function Toolbar({
+  style,
+  innerRef,
+}: {
+  style: CSSProperties;
+  innerRef?: Ref<HTMLDivElement>;
+}) {
   const { analysis, openPanel, startImprove } = useOverlayStore();
   const score = analysis?.score.overall ?? null;
-  const band = score === null ? '' : score >= 80 ? 'pl-good' : score >= 50 ? 'pl-mid' : 'pl-low';
+  const band = score === null ? null : bandOf(score);
 
   const improveNow = () => {
     openPanel('improve');
@@ -61,38 +25,43 @@ export function Toolbar({ style }: { style: CSSProperties }) {
     void chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS' }).catch(() => {});
 
   return (
-    <div className="pl-badge-wrap" style={style}>
+    <div
+      className="pl-badge-wrap"
+      style={style}
+      ref={innerRef}
+      role="toolbar"
+      aria-label="Promptly"
+    >
       <button
         className="pl-tool pl-badge"
-        title="Promptly — prompt breakdown"
+        title="Promptly: prompt breakdown"
         aria-label="Promptly: open prompt breakdown"
         onClick={() => openPanel('breakdown')}
       >
-        <PMark />
+        <PMark size={14} />
       </button>
-      <button
-        className="pl-tool pl-improve-btn"
-        title="Improve prompt"
-        aria-label="Improve prompt"
-        onClick={improveNow}
-      >
-        <Sparkle />
+      <button className="pl-improve-btn" title="Improve prompt" onClick={improveNow}>
+        <SparklesIcon size={14} />
+        Improve
       </button>
       <button
         className="pl-tool pl-library-btn"
-        title="Prompt Library"
+        title="Prompt library"
         aria-label="Open the prompt library"
         onClick={() => openPanel('library')}
       >
-        <Book />
+        <BookOpenIcon size={15} />
       </button>
-      {score !== null && (
+      <span className="pl-tool-sep" aria-hidden="true" />
+      {score !== null && band && (
         <button
-          className={`pl-score ${band}`}
-          title={`Prompt score ${score} — open breakdown`}
+          className={`pl-score pl-${band.band}`}
+          title={`Prompt score ${score} (${band.label}). Open the breakdown`}
+          aria-label={`Prompt score ${score}, ${band.label}. Open the breakdown`}
           onClick={() => openPanel('breakdown')}
         >
-          {score}
+          <span className="pl-score-dot" aria-hidden="true" />
+          <span className="pl-score-num">{score}</span>
         </button>
       )}
       <button
@@ -101,7 +70,7 @@ export function Toolbar({ style }: { style: CSSProperties }) {
         aria-label="Promptly settings"
         onClick={openSettings}
       >
-        ⋯
+        <EllipsisIcon />
       </button>
     </div>
   );

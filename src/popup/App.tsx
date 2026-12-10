@@ -1,24 +1,101 @@
 import { useEffect, useState } from 'react';
 import type { Settings } from '../shared/types';
-import { getSettings, patchSettings } from '../shared/storage';
+import { getSettings, onSettingsChanged, patchSettings } from '../shared/storage';
+import { getLocalStatus, onLocalStatusChanged } from '../shared/localStatus';
+import { DEFAULT_LOCAL_STATUS, type LocalModelStatus } from '../localai/model';
+import type { BgRequest } from '../shared/messages';
+import { LocalAiControl } from '../ui/LocalAiControl';
+import { CloudIcon, GlobeIcon, PMark, ServerIcon } from '../ui/icons';
 
-export default function App() {
+type Mode = 'popup' | 'page';
+
+const send = (msg: BgRequest) => chrome.runtime.sendMessage(msg).catch(() => undefined);
+
+function useSystemDark() {
+  const [dark, setDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const on = (e: MediaQueryListEvent) => setDark(e.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return dark;
+}
+
+function Row({
+  icon,
+  title,
+  detail,
+  children,
+}: {
+  icon?: React.ReactNode;
+  title: string;
+  detail?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="pl-row">
+      {icon && <span className="pl-tile">{icon}</span>}
+      <div className="pl-row-text">
+        <b>{title}</b>
+        {detail && <span>{detail}</span>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Switch({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <input
+      type="checkbox"
+      role="switch"
+      className="pl-switch"
+      aria-label={label}
+      checked={checked}
+      onChange={(e) => onChange(e.target.checked)}
+    />
+  );
+}
+
+export default function App({ mode }: { mode: Mode }) {
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [local, setLocal] = useState<LocalModelStatus>(DEFAULT_LOCAL_STATUS);
   const [host, setHost] = useState<string | null>(null);
   const [ollamaStatus, setOllamaStatus] = useState<string | null>(null);
+  const sysDark = useSystemDark();
 
   useEffect(() => {
     void getSettings().then(setSettings);
-    void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
-      if (tab?.url) {
+    onSettingsChanged(setSettings);
+    void getLocalStatus().then(setLocal);
+    onLocalStatusChanged(setLocal);
+    if (mode === 'popup') {
+      void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
         try {
-          setHost(new URL(tab.url).hostname);
+          const url = tab?.url ? new URL(tab.url) : null;
+          setHost(url && /^https?:$/.test(url.protocol) ? url.hostname : null);
         } catch {
           setHost(null);
         }
-      }
-    });
-  }, []);
+      });
+    }
+  }, [mode]);
+
+  // Theme follows the user's choice, else the OS — same rule as the overlay.
+  useEffect(() => {
+    const theme = settings?.theme ?? 'system';
+    const dark = theme === 'dark' || (theme === 'system' && sysDark);
+    document.documentElement.className = `pl-theme ${dark ? 'pl-dark' : 'pl-light'}`;
+  }, [settings?.theme, sysDark]);
 
   if (!settings) return null;
 
@@ -56,11 +133,11 @@ export default function App() {
         const names = (data.models ?? []).map((m) => m.name);
         setOllamaStatus(
           names.length
-            ? `Detected — will use ${names[0]} (${names.length} model${names.length > 1 ? 's' : ''} installed)`
-            : 'Ollama is running but has no models. Run: ollama pull llama3.2',
+            ? `Detected · using ${names[0]}`
+            : 'Running, but no models yet. Run: ollama pull llama3.2',
         );
       } catch {
-        setOllamaStatus('Ollama not detected on localhost:11434 — is it running?');
+        setOllamaStatus('Not detected on localhost:11434. Is Ollama running?');
       }
     } else {
       setOllamaStatus(null);
@@ -68,106 +145,137 @@ export default function App() {
     await patch({ ollamaEnabled: on });
   };
 
-  const inputCls = 'w-full rounded border border-gray-300 px-2 py-1 dark:bg-gray-800';
+  const siteOn = host ? !settings.disabledSites.includes(host) : false;
+
+  const version = chrome.runtime.getManifest().version;
+  const openOptions = (e: React.MouseEvent) => {
+    e.preventDefault();
+    void chrome.runtime.openOptionsPage();
+  };
 
   return (
-    <div className="mx-auto w-80 p-4 text-sm text-gray-900 dark:bg-gray-900 dark:text-gray-100">
-      <h1 className="mb-3 text-base font-extrabold">Promptly</h1>
-
-      <label className="mb-2 flex items-center justify-between">
-        <span>Enabled</span>
-        <input
-          type="checkbox"
+    <main className="pl-app">
+      <header className="pl-header">
+        <span className="pl-logo">
+          <PMark size={mode === 'page' ? 20 : 16} />
+        </span>
+        <div className="pl-header-text">
+          <h1>Promptly</h1>
+          <span>{mode === 'page' ? 'Settings' : `v${version} · Prompt coach`}</span>
+        </div>
+        <Switch
+          label="Turn Promptly on or off"
           checked={settings.enabled}
-          onChange={(e) => void patch({ enabled: e.target.checked })}
+          onChange={(on) => void patch({ enabled: on })}
         />
-      </label>
+      </header>
 
       {host && (
-        <label className="mb-2 flex items-center justify-between">
-          <span className="truncate pr-2">Active on {host}</span>
-          <input
-            type="checkbox"
-            checked={!settings.disabledSites.includes(host)}
-            onChange={() => void toggleSite()}
+        <section className="pl-section">
+          <Row
+            icon={<GlobeIcon />}
+            title={host}
+            detail={siteOn ? 'Promptly is on for this site' : 'Promptly is off for this site'}
+          >
+            <Switch
+              label={`Use Promptly on ${host}`}
+              checked={siteOn}
+              onChange={() => void toggleSite()}
+            />
+          </Row>
+        </section>
+      )}
+
+      <section className="pl-section">
+        <div className="pl-section-head">
+          <span className="pl-eyebrow">AI rewrites</span>
+        </div>
+        <div className="pl-section-block">
+          <LocalAiControl
+            status={local}
+            enabled={settings.localModelEnabled}
+            variant={mode === 'popup' ? 'row' : 'card'}
+            onDownload={() => void send({ type: 'LOCAL_MODEL_DOWNLOAD' })}
+            onRemove={() => void send({ type: 'LOCAL_MODEL_REMOVE' })}
+            onToggle={(on) => void patch({ localModelEnabled: on })}
           />
-        </label>
-      )}
-
-      <label className="mb-2 flex items-center justify-between">
-        <span>Theme</span>
-        <select
-          className="rounded border border-gray-300 px-1 py-0.5 dark:bg-gray-800"
-          value={settings.theme}
-          onChange={(e) => void patch({ theme: e.target.value as Settings['theme'] })}
+        </div>
+        <Row icon={<CloudIcon />} title="Cloud AI" detail="Claude or OpenAI with your own API key">
+          <Switch
+            label="Use cloud AI with your API key"
+            checked={settings.cloudEnabled}
+            onChange={(on) => void toggleCloud(on)}
+          />
+        </Row>
+        {settings.cloudEnabled && (
+          <div className="pl-keys">
+            <label className="pl-field">
+              <span className="pl-field-label">Anthropic API key · stored on this device</span>
+              <input
+                type="password"
+                className="pl-input"
+                value={settings.apiKey ?? ''}
+                placeholder="sk-ant-…"
+                onChange={(e) => void patch({ apiKey: e.target.value || undefined })}
+              />
+            </label>
+            <label className="pl-field">
+              <span className="pl-field-label">OpenAI API key · stored on this device</span>
+              <input
+                type="password"
+                className="pl-input"
+                value={settings.openaiKey ?? ''}
+                placeholder="sk-…"
+                onChange={(e) => void patch({ openaiKey: e.target.value || undefined })}
+              />
+            </label>
+          </div>
+        )}
+        <Row
+          icon={<ServerIcon />}
+          title="Ollama"
+          detail={ollamaStatus ?? 'Use a model you already run locally'}
         >
-          <option value="system">System</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
-      </label>
+          <Switch
+            label="Use a local Ollama server"
+            checked={settings.ollamaEnabled}
+            onChange={(on) => void toggleOllama(on)}
+          />
+        </Row>
+      </section>
+      <p className="pl-order-hint">Order: your API key → Ollama → Local AI → built-in rules.</p>
 
-      <hr className="my-3 border-gray-200 dark:border-gray-700" />
-      <div className="mb-2 text-xs font-bold tracking-wide text-gray-500 uppercase">
-        AI rewriting
-      </div>
+      <section className="pl-section">
+        <Row title="Appearance">
+          <div className="pl-seg" role="radiogroup" aria-label="Appearance">
+            {(['system', 'light', 'dark'] as const).map((t) => (
+              <button
+                key={t}
+                className="pl-seg-item"
+                role="radio"
+                aria-checked={settings.theme === t}
+                aria-pressed={settings.theme === t}
+                onClick={() => void patch({ theme: t })}
+              >
+                {t[0].toUpperCase() + t.slice(1)}
+              </button>
+            ))}
+          </div>
+        </Row>
+      </section>
 
-      <label className="mb-2 flex items-center justify-between">
-        <span>Remote AI (Anthropic / OpenAI)</span>
-        <input
-          type="checkbox"
-          checked={settings.cloudEnabled}
-          onChange={(e) => void toggleCloud(e.target.checked)}
-        />
-      </label>
-
-      {settings.cloudEnabled && (
-        <>
-          <label className="mb-2 block">
-            <span className="mb-1 block text-xs text-gray-500">
-              Anthropic API key (stored locally)
-            </span>
-            <input
-              type="password"
-              className={inputCls}
-              value={settings.apiKey ?? ''}
-              placeholder="sk-ant-…"
-              onChange={(e) => void patch({ apiKey: e.target.value || undefined })}
-            />
-          </label>
-          <label className="mb-2 block">
-            <span className="mb-1 block text-xs text-gray-500">
-              OpenAI API key (stored locally)
-            </span>
-            <input
-              type="password"
-              className={inputCls}
-              value={settings.openaiKey ?? ''}
-              placeholder="sk-…"
-              onChange={(e) => void patch({ openaiKey: e.target.value || undefined })}
-            />
-          </label>
-        </>
-      )}
-
-      <label className="mb-1 flex items-center justify-between">
-        <span>Local Ollama (no key needed)</span>
-        <input
-          type="checkbox"
-          checked={settings.ollamaEnabled}
-          onChange={(e) => void toggleOllama(e.target.checked)}
-        />
-      </label>
-      {ollamaStatus && <p className="mb-2 text-xs text-gray-500">{ollamaStatus}</p>}
-
-      <p className="mt-2 text-xs text-gray-500">
-        Priority: Anthropic → OpenAI → Ollama → built-in rewriter.
-      </p>
-
-      <p className="mt-3 text-xs text-gray-500">
-        Shortcut: <kbd>Ctrl+Shift+P</kbd> toggles the card. Prompts never leave your machine unless
-        remote AI is on and you click Improve — Ollama and the built-in rewriter are fully local.
-      </p>
-    </div>
+      <footer className="pl-footer">
+        <span className="pl-shortcut">
+          <kbd className="pl-kbd">Ctrl Shift P</kbd> opens the panel
+        </span>
+        {mode === 'popup' ? (
+          <a href="#" className="pl-link" onClick={openOptions}>
+            All settings
+          </a>
+        ) : (
+          <span>Prompts stay on your device unless you use cloud AI.</span>
+        )}
+      </footer>
+    </main>
   );
 }

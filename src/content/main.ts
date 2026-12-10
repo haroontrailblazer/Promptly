@@ -3,6 +3,7 @@ import { findEditor } from '../adapters';
 import { resolvePlatform } from '../adapters/platforms';
 import { getEditorText } from './editor';
 import { getSettings, onSettingsChanged } from '../shared/storage';
+import { getLocalStatus, onLocalStatusChanged } from '../shared/localStatus';
 import { throttle } from '../shared/throttle';
 import type { TabMessage } from '../shared/messages';
 import type { Settings } from '../shared/types';
@@ -39,6 +40,9 @@ async function main(): Promise<void> {
   const store = useOverlayStore.getState();
   store.setSettings(sanitizeSettings(settings));
   onSettingsChanged(guard((s) => useOverlayStore.getState().setSettings(sanitizeSettings(s))));
+  // Local AI download/ready state, shared with the popup through storage.
+  void getLocalStatus().then(guard((s) => useOverlayStore.getState().setLocalStatus(s)));
+  onLocalStatusChanged(guard((s) => useOverlayStore.getState().setLocalStatus(s)));
   // Account status for the panel's sign-in pill (background owns the session).
   void chrome.runtime
     .sendMessage({ type: 'AUTH_STATUS' })

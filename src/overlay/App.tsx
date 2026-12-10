@@ -1,17 +1,77 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useOverlayStore } from './store';
 import { Toolbar } from './Toolbar';
 import { Card } from './Card';
+import {
+  placeDraggedPanel,
+  placePanel,
+  placeToolbar,
+  viewportSize,
+  type Box,
+  type Size,
+} from './placement';
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+const PANEL_W = 372;
 
-const TOOLBAR_W = 182;
-const PANEL_W = 350;
+/** Host-page elements the toolbar should not sit on top of. */
+const PAGE_CONTROL = [
+  'a[href]',
+  'button',
+  'input',
+  'select',
+  'textarea',
+  'summary',
+  'label',
+  '[role="button"]',
+  '[role="link"]',
+  '[role="menuitem"]',
+  '[role="tab"]',
+  '[role="checkbox"]',
+  '[role="switch"]',
+  '[contenteditable]:not([contenteditable="false"])',
+].join(',');
+
+/** Samples a grid of points over `spot` and checks what the page has there. */
+function coversPageControls(spot: Box, host: Element | null): boolean {
+  const xs: number[] = [];
+  for (let x = spot.left + 4; x < spot.right - 4; x += 24) xs.push(x);
+  xs.push(spot.right - 4);
+  const ys = [spot.top + 9, spot.bottom - 9];
+  for (const y of ys) {
+    for (const x of xs) {
+      const hit = document.elementsFromPoint(x, y).find((el) => el !== host);
+      if (hit?.closest(PAGE_CONTROL)) return true;
+    }
+  }
+  return false;
+}
+
+function useSize(ref: React.RefObject<HTMLElement | null>, fallback: Size, active = true) {
+  const [size, setSize] = useState(fallback);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!active || !el) return;
+    const update = () =>
+      setSize((s) =>
+        s.width === el.offsetWidth && s.height === el.offsetHeight
+          ? s
+          : { width: el.offsetWidth, height: el.offsetHeight },
+      );
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, active]);
+  return size;
+}
 
 export function App() {
   const { anchor, cardOpen, settings, panelPos, tab } = useOverlayStore();
+  const toolEl = useRef<HTMLDivElement | null>(null);
   const cardEl = useRef<HTMLDivElement | null>(null);
-  const [panelH, setPanelH] = useState(360);
+  const toolSize = useSize(toolEl, { width: 236, height: 38 }, anchor !== null);
+  const [panelH, setPanelH] = useState(420);
+  const [vp, setVp] = useState(viewportSize);
 
   // Follow the browser theme live, not just at mount.
   const [sysDark, setSysDark] = useState(
@@ -21,48 +81,70 @@ export function App() {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const onChange = (e: MediaQueryListEvent) => setSysDark(e.matches);
     mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    const onResize = () => setVp(viewportSize());
+    window.addEventListener('resize', onResize);
+    return () => {
+      mq.removeEventListener('change', onChange);
+      window.removeEventListener('resize', onResize);
+    };
   }, []);
 
-  // The panel's height depends on the active tab and content — measure it so
-  // positioning can keep the whole panel inside the viewport.
-  useEffect(() => {
-    const el = cardEl.current;
-    if (!cardOpen || !el) return;
-    const update = () => setPanelH(el.offsetHeight);
+  // Measure the panel's full content height, even while it is capped and
+  // scrolling, so placement can choose the side with room for all of it.
+  useLayoutEffect(() => {
+    const card = cardEl.current;
+    const body = card?.querySelector<HTMLElement>('.pl-panel-body');
+    const inner = card?.querySelector<HTMLElement>('.pl-panel-inner');
+    if (!cardOpen || !card || !body || !inner) return;
+    const update = () => setPanelH(card.offsetHeight - body.clientHeight + body.scrollHeight);
     update();
     const ro = new ResizeObserver(update);
-    ro.observe(el);
+    ro.observe(inner);
     return () => ro.disconnect();
   }, [cardOpen, tab]);
 
   if (!anchor) return null;
 
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && sysDark);
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
+  const host = document.querySelector('promptly-root');
+  const isFree = (spot: Box) => {
+    try {
+      return !coversPageControls(spot, host);
+    } catch {
+      return true;
+    }
+  };
 
-  // Toolbar floats just above the input's top-right corner, Pretty-Prompt style.
-  const toolLeft = clamp(anchor.right - TOOLBAR_W, 8, vw - TOOLBAR_W - 8);
-  const toolTop = clamp(anchor.top - 40, 8, vh - 44);
-
-  // Panel: prefer above the input; flip below when there's no room, and always
-  // top-anchor with clamping so it can never clip past the viewport edges.
-  const above = toolTop - panelH - 8;
-  const autoTop = clamp(above >= 8 ? above : anchor.bottom + 8, 8, Math.max(8, vh - panelH - 8));
-  const autoLeft = clamp(anchor.right - PANEL_W, 8, Math.max(8, vw - PANEL_W - 8));
-
-  const panelStyle = panelPos
-    ? {
-        left: clamp(panelPos.x, 4, Math.max(4, vw - 64)),
-        top: clamp(panelPos.y, 4, Math.max(4, vh - 48)),
-      }
-    : { left: autoLeft, top: autoTop };
+  const tool = placeToolbar(anchor, toolSize, vp, isFree);
+  const toolBox: Box | null = tool && {
+    left: tool.left,
+    top: tool.top,
+    right: tool.left + toolSize.width,
+    bottom: tool.top + toolSize.height,
+  };
+  const panel = { width: PANEL_W, height: panelH };
+  const place = panelPos
+    ? placeDraggedPanel(panelPos, panel, vp)
+    : placePanel(anchor, toolBox, panel, vp);
 
   return (
-    <div className={`pl-layer${dark ? ' pl-dark' : ''}`}>
-      <Toolbar style={{ left: toolLeft, top: toolTop }} />
-      {cardOpen && <Card style={panelStyle} innerRef={cardEl} />}
+    <div className={`pl-layer pl-theme ${dark ? 'pl-dark' : 'pl-light'}`}>
+      <Toolbar
+        innerRef={toolEl}
+        // Kept mounted while the prompt box is off screen so it stays measured.
+        style={tool ?? { left: 0, top: 0, visibility: 'hidden' }}
+      />
+      {cardOpen && (
+        <Card
+          innerRef={cardEl}
+          style={{
+            left: place.left,
+            top: place.top,
+            width: place.width,
+            maxHeight: place.maxHeight,
+          }}
+        />
+      )}
     </div>
   );
 }

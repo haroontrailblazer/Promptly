@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import type { AnalysisResult, Settings } from '../shared/types';
 import { DEFAULT_SETTINGS } from '../shared/types';
-import { NO_PROVIDER, type BgRequest, type BgResponse } from '../shared/messages';
+import { NO_PROVIDER, type BgRequest, type BgResponse, type ProviderId } from '../shared/messages';
+import { DEFAULT_LOCAL_STATUS, type LocalModelStatus } from '../localai/model';
 import { improveSmart } from '../improver/smart';
 import { getEditorText, setEditorText } from '../content/editor';
 
@@ -12,9 +13,11 @@ export interface ImproveState {
   text?: string;
   error?: string;
   note?: string;
+  /** Which engine wrote `text`: an AI provider, or the built-in rules. */
+  source?: ProviderId | 'builtin';
 }
 
-const NO_AI_NOTE = 'Built-in rewrite. Add an API key or enable Ollama (⋯) for AI rewrites.';
+const NEEDS_AI = 'Refine needs AI. Download Local AI below, or add an API key (⋯).';
 
 interface OverlayState {
   editor: HTMLElement | null;
@@ -26,6 +29,9 @@ interface OverlayState {
   panelPos: { x: number; y: number } | null;
   improve: ImproveState;
   account: string | null;
+  localStatus: LocalModelStatus;
+  setLocalStatus: (s: LocalModelStatus) => void;
+  downloadLocalModel: () => void;
   setAccount: (email: string | null) => void;
   applyText: (text: string) => Promise<void>;
   setEditor: (el: HTMLElement | null) => void;
@@ -43,6 +49,10 @@ interface OverlayState {
   dismissImprove: () => void;
 }
 
+/** Any AI rewrite engine switched on (keys themselves stay in the worker). */
+export const hasAiProvider = (s: Settings) =>
+  s.cloudEnabled || s.ollamaEnabled || s.localModelEnabled;
+
 // Bumped on dismiss/accept/new-improve so a late AI response can't
 // resurrect a diff the user already acted on.
 let improveEpoch = 0;
@@ -57,7 +67,13 @@ export const useOverlayStore = create<OverlayState>((set, get) => ({
   panelPos: null,
   improve: { status: 'idle' },
   account: null,
+  localStatus: DEFAULT_LOCAL_STATUS,
 
+  setLocalStatus: (localStatus) => set({ localStatus }),
+  downloadLocalModel: () => {
+    const req: BgRequest = { type: 'LOCAL_MODEL_DOWNLOAD' };
+    void chrome.runtime.sendMessage(req).catch(() => undefined);
+  },
   setAccount: (account) => set({ account }),
 
   // Used by the library's Apply: put a stored prompt into the editor.
@@ -92,27 +108,37 @@ export const useOverlayStore = create<OverlayState>((set, get) => ({
     const prompt = getEditorText(editor);
     const local = await improveSmart(prompt, analysis);
     if (epoch !== improveEpoch) return;
-    const wantsAi = settings.cloudEnabled || settings.ollamaEnabled;
+    const wantsAi = hasAiProvider(settings);
     set({
       improve: wantsAi
-        ? { status: 'loading', text: local }
-        : { status: 'ready', text: local, note: NO_AI_NOTE },
+        ? { status: 'loading', text: local, source: 'builtin' }
+        : { status: 'ready', text: local, source: 'builtin' },
     });
     if (!wantsAi) return;
     try {
       const req: BgRequest = { type: 'CLOUD_IMPROVE_REQUEST', prompt };
       const res = (await chrome.runtime.sendMessage(req)) as BgResponse;
       if (epoch !== improveEpoch) return;
-      if (res.ok) set({ improve: { status: 'ready', text: res.improved } });
+      if (res.ok) set({ improve: { status: 'ready', text: res.improved, source: res.source } });
       else if (res.error === NO_PROVIDER) {
-        set({ improve: { status: 'ready', text: local, note: NO_AI_NOTE } });
-      } else set({ improve: { status: 'error', text: local, error: res.error } });
+        set({ improve: { status: 'ready', text: local, source: 'builtin' } });
+      } else {
+        set({
+          improve: {
+            status: 'error',
+            text: local,
+            source: 'builtin',
+            error: `${res.error} Showing the built-in rewrite.`,
+          },
+        });
+      }
     } catch {
       if (epoch !== improveEpoch) return;
       set({
         improve: {
           status: 'error',
           text: local,
+          source: 'builtin',
           error: 'AI rewrite unavailable — showing the built-in improvement.',
         },
       });
@@ -124,13 +150,8 @@ export const useOverlayStore = create<OverlayState>((set, get) => ({
     if (!editor || !instruction.trim()) return;
     const prompt = getEditorText(editor);
     if (!prompt.trim()) return;
-    if (!settings.cloudEnabled && !settings.ollamaEnabled) {
-      set({
-        improve: {
-          status: 'error',
-          error: 'Refine needs an AI provider — add an API key or enable Ollama (⋯).',
-        },
-      });
+    if (!hasAiProvider(settings)) {
+      set({ improve: { status: 'error', error: NEEDS_AI } });
       return;
     }
     const epoch = ++improveEpoch;
@@ -139,14 +160,9 @@ export const useOverlayStore = create<OverlayState>((set, get) => ({
       const req: BgRequest = { type: 'CLOUD_IMPROVE_REQUEST', prompt, instruction };
       const res = (await chrome.runtime.sendMessage(req)) as BgResponse;
       if (epoch !== improveEpoch) return;
-      if (res.ok) set({ improve: { status: 'ready', text: res.improved } });
+      if (res.ok) set({ improve: { status: 'ready', text: res.improved, source: res.source } });
       else if (res.error === NO_PROVIDER) {
-        set({
-          improve: {
-            status: 'error',
-            error: 'Refine needs an AI provider — add an API key or enable Ollama (⋯).',
-          },
-        });
+        set({ improve: { status: 'error', error: NEEDS_AI } });
       } else set({ improve: { status: 'error', error: res.error } });
     } catch {
       if (epoch !== improveEpoch) return;

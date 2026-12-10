@@ -75,28 +75,31 @@ export function LibraryView() {
 
   if (view === 'detail' && selected) {
     return (
-      <div>
+      <div className="pl-stack">
         <div className="pl-lib-title">
           {selected.category ? `${selected.category} · ` : ''}
           {selected.title}
         </div>
         <div className="pl-lib-text">{selected.text}</div>
         <div className="pl-actions">
-          <button className="pl-dismiss" onClick={() => setView('list')}>
+          <button className="pl-btn pl-btn-ghost pl-dismiss" onClick={() => setView('list')}>
             ← Back
           </button>
           {scope === 'personal' && (
-            <button className="pl-copy" onClick={() => remove(selected.id)}>
+            <button className="pl-btn pl-btn-secondary pl-copy" onClick={() => remove(selected.id)}>
               Delete
             </button>
           )}
           <button
-            className="pl-copy"
+            className="pl-btn pl-btn-secondary pl-copy"
             onClick={() => void navigator.clipboard.writeText(selected.text).catch(() => {})}
           >
             Copy
           </button>
-          <button className="pl-accept" onClick={() => void applyText(selected.text)}>
+          <button
+            className="pl-btn pl-btn-primary pl-accept"
+            onClick={() => void applyText(selected.text)}
+          >
             ✓ Apply
           </button>
         </div>
@@ -106,24 +109,24 @@ export function LibraryView() {
 
   if (view === 'new') {
     return (
-      <div>
+      <div className="pl-stack">
         <input
-          className="pl-lib-search"
+          className="pl-input pl-lib-search"
           placeholder="Prompt title"
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
         />
         <textarea
-          className="pl-refine-input pl-lib-new"
+          className="pl-textarea pl-refine-input pl-lib-new"
           placeholder="Write the prompt. Use {placeholders} for the parts to fill in each time."
           value={newText}
           onChange={(e) => setNewText(e.target.value)}
         />
         <div className="pl-actions">
-          <button className="pl-dismiss" onClick={() => setView('list')}>
+          <button className="pl-btn pl-btn-ghost pl-dismiss" onClick={() => setView('list')}>
             ← Back
           </button>
-          <button className="pl-accept" onClick={saveNew}>
+          <button className="pl-btn pl-btn-primary pl-accept" onClick={saveNew}>
             Save prompt
           </button>
         </div>
@@ -132,28 +135,32 @@ export function LibraryView() {
   }
 
   return (
-    <div>
+    <div className="pl-stack">
       <div className="pl-lib-bar">
-        <div className="pl-tabs">
+        <div className="pl-seg pl-tabs" role="tablist" aria-label="Library">
           <button
-            className={`pl-tab${scope === 'personal' ? ' pl-tab-active' : ''}`}
+            role="tab"
+            aria-selected={scope === 'personal'}
+            className={`pl-seg-item pl-tab${scope === 'personal' ? ' pl-tab-active' : ''}`}
             onClick={() => setScope('personal')}
           >
             Personal
           </button>
           <button
-            className={`pl-tab${scope === 'public' ? ' pl-tab-active' : ''}`}
+            role="tab"
+            aria-selected={scope === 'public'}
+            className={`pl-seg-item pl-tab${scope === 'public' ? ' pl-tab-active' : ''}`}
             onClick={() => setScope('public')}
           >
             Public
           </button>
         </div>
-        <button className="pl-tab" onClick={() => setView('new')}>
-          + New Prompt
+        <button className="pl-btn pl-btn-secondary pl-btn-sm" onClick={() => setView('new')}>
+          + New prompt
         </button>
       </div>
       <input
-        className="pl-lib-search"
+        className="pl-input pl-lib-search"
         placeholder="Search library…"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
@@ -181,7 +188,7 @@ export function LibraryView() {
               : 'Public prompts will appear here.'}
           </span>
           {scope === 'personal' && editor && getEditorText(editor).trim() && (
-            <button className="pl-accept" onClick={saveCurrent}>
+            <button className="pl-btn pl-btn-primary pl-accept" onClick={saveCurrent}>
               Save current prompt
             </button>
           )}
@@ -189,7 +196,7 @@ export function LibraryView() {
       )}
       {filtered.length > 0 && scope === 'personal' && editor && getEditorText(editor).trim() && (
         <div className="pl-actions">
-          <button className="pl-copy" onClick={saveCurrent}>
+          <button className="pl-btn pl-btn-secondary pl-copy" onClick={saveCurrent}>
             Save current prompt
           </button>
         </div>
@@ -230,7 +237,7 @@ export function AccountView() {
       <div className="pl-empty-state">
         <b>{account}</b>
         <span>Signed in — your prompt library syncs to your Promptly account.</span>
-        <button className="pl-copy" onClick={signOut}>
+        <button className="pl-btn pl-btn-secondary pl-copy" onClick={signOut}>
           Sign out
         </button>
       </div>
@@ -238,17 +245,17 @@ export function AccountView() {
   }
 
   return (
-    <div>
-      <div className="pl-sec">Promptly account</div>
+    <div className="pl-stack">
+      <div className="pl-eyebrow">Promptly account</div>
       <input
-        className="pl-lib-search"
+        className="pl-input pl-lib-search"
         type="email"
         placeholder="Email"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
       />
       <input
-        className="pl-lib-search"
+        className="pl-input pl-lib-search"
         type="password"
         placeholder="Password"
         value={password}
@@ -256,10 +263,18 @@ export function AccountView() {
       />
       {notice && <div className="pl-note">{notice}</div>}
       <div className="pl-actions">
-        <button className="pl-copy" disabled={busy} onClick={() => run('AUTH_SIGNUP')}>
+        <button
+          className="pl-btn pl-btn-secondary pl-copy"
+          disabled={busy}
+          onClick={() => run('AUTH_SIGNUP')}
+        >
           Create account
         </button>
-        <button className="pl-accept" disabled={busy} onClick={() => run('AUTH_SIGNIN')}>
+        <button
+          className="pl-btn pl-btn-primary pl-accept"
+          disabled={busy}
+          onClick={() => run('AUTH_SIGNIN')}
+        >
           Sign in
         </button>
       </div>
