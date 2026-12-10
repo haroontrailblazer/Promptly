@@ -9,6 +9,7 @@ import type { TabMessage } from '../shared/messages';
 import type { Settings } from '../shared/types';
 import { mountOverlay } from '../overlay/mount';
 import { useOverlayStore } from '../overlay/store';
+import { findComposerBox } from '../overlay/placement';
 
 const DEBOUNCE_MS = 200;
 
@@ -52,6 +53,14 @@ async function main(): Promise<void> {
     .catch(() => undefined);
 
   let editor: HTMLElement | null = null;
+  // The composer box the user sees around the editor (ChatGPT, Claude and
+  // Gemini wrap a bare editor in a rounded frame). Everything anchors to it.
+  let composer: HTMLElement | null = null;
+  const composerRect = (): DOMRect | null => {
+    if (!editor?.isConnected) return null;
+    if (!composer?.isConnected || !composer.contains(editor)) composer = findComposerBox(editor);
+    return composer.getBoundingClientRect();
+  };
   let debounceTimer: number | undefined;
   let lastAnalyzed = '';
 
@@ -70,7 +79,7 @@ async function main(): Promise<void> {
       // Resolved per run: SPA navigation can switch chat ↔ agent surfaces
       // (e.g. claude.ai ↔ claude.ai/code) without a page load.
       st.setAnalysis(analyzePrompt(text, resolvePlatform(location.hostname, location.pathname)));
-      st.setAnchor(editor.getBoundingClientRect());
+      st.setAnchor(composerRect());
     } catch {
       /* never break the host page */
     }
@@ -90,8 +99,8 @@ async function main(): Promise<void> {
   const trackAnchor = () => {
     try {
       const st = useOverlayStore.getState();
-      if (editor?.isConnected) {
-        const r = editor.getBoundingClientRect();
+      const r = composerRect();
+      if (r) {
         const a = st.anchor;
         if (
           !a ||
@@ -114,8 +123,9 @@ async function main(): Promise<void> {
     if (el === editor) return;
     editor?.removeEventListener('input', onInput);
     editor = el;
+    composer = null;
     useOverlayStore.getState().setEditor(el);
-    useOverlayStore.getState().setAnchor(el.getBoundingClientRect());
+    useOverlayStore.getState().setAnchor(composerRect());
     el.addEventListener('input', onInput);
     analyze();
   };
@@ -123,6 +133,8 @@ async function main(): Promise<void> {
   const detect = throttle(
     guard(() => {
       const el = findEditor(document, location.hostname);
+      // Sites re-style their composer as they load: look for its frame again.
+      composer = null;
       if (el) attach(el);
       else if (editor && !editor.isConnected) {
         editor.removeEventListener('input', onInput);

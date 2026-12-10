@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fixture: new-chat page with a framed composer</title>
+    <style>
+      body {
+        margin: 0;
+        background: #212121;
+        color: #ececec;
+        font-family: system-ui, sans-serif;
+      }
+      .page {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 0 24px;
+      }
+      h1 {
+        margin: 0 0 24px;
+        font-size: 28px;
+        font-weight: 400;
+      }
+      /* The frame the user sees; the editor inside has no border of its own. */
+      #composer {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: min(760px, 100%);
+        box-sizing: border-box;
+        padding: 10px 12px 10px 16px;
+        border-radius: 28px;
+        background: #303030;
+      }
+      #editor {
+        flex: 1;
+        min-height: 24px;
+        outline: none;
+        line-height: 24px;
+      }
+      #composer button {
+        border: 0;
+        border-radius: 18px;
+        padding: 8px 12px;
+        background: #3a3a3a;
+        color: inherit;
+      }
+      .suggestions {
+        width: min(760px, 100%);
+        margin-top: 20px;
+      }
+      .suggestions button {
+        display: block;
+        margin: 6px 0;
+        border: 0;
+        background: none;
+        color: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page" id="page" style="padding-top: 330px">
+      <h1>Where should we begin?</h1>
+      <div id="composer">
+        <button type="button" aria-label="Add files">+</button>
+        <div id="editor" contenteditable="true" role="textbox" aria-label="Ask anything"></div>
+        <button type="button">Think</button>
+        <button type="button" aria-label="Voice">Voice</button>
+      </div>
+      <div class="suggestions">
+        <button type="button">Create an image</button>
+        <button type="button">Write or edit</button>
+        <button type="button">Search the web</button>
+      </div>
+    </div>
+  </body>
+</html>

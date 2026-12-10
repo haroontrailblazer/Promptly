@@ -117,10 +117,11 @@ function LocalAiOffer() {
 
 export function Card({
   style,
-  innerRef,
+  grows = 'down',
 }: {
   style: CSSProperties;
-  innerRef?: React.Ref<HTMLDivElement>;
+  /** Which way the panel grows from its pinned edge (sets the entry motion). */
+  grows?: 'up' | 'down';
 }) {
   const {
     analysis,
@@ -185,7 +186,7 @@ export function Card({
     const move = (ev: PointerEvent) => {
       const p = placeDraggedPanel(
         { x: ev.clientX - dx, y: ev.clientY - dy },
-        { width: rect.width, height: rect.height },
+        rect.width,
         viewportSize(),
       );
       setPanelPos({ x: p.left, y: p.top });
@@ -218,10 +219,7 @@ export function Card({
       {showSource && (
         <div className="pl-source">
           <span className="pl-eyebrow">Suggested rewrite</span>
-          <span
-            className={`pl-chip ${improve.source === 'builtin' ? '' : 'pl-chip-accent'}`}
-            title="What wrote this suggestion"
-          >
+          <span className={`pl-chip ${improve.source === 'builtin' ? '' : 'pl-chip-accent'}`}>
             {SOURCE_LABEL[improve.source!]}
           </span>
         </div>
@@ -246,33 +244,25 @@ export function Card({
         ))}
       {improve.error && <div className="pl-error">{improve.error}</div>}
       {improve.note && !unchanged && <div className="pl-note">{improve.note}</div>}
-      {hasResult && (
-        <div className="pl-actions">
-          <button className="pl-btn pl-btn-ghost pl-dismiss" onClick={dismissImprove}>
-            Dismiss
-          </button>
-          {!unchanged && (
-            <>
-              <button className="pl-btn pl-btn-secondary pl-copy" onClick={copyImproved}>
-                {copyState === 'copied'
-                  ? 'Copied ✓'
-                  : copyState === 'failed'
-                    ? 'Copy failed'
-                    : 'Copy'}
-              </button>
-              <button className="pl-btn pl-btn-primary pl-accept" onClick={acceptImprove}>
-                Accept
-              </button>
-            </>
-          )}
-        </div>
-      )}
       {improve.status !== 'loading' && improve.source === 'builtin' && <LocalAiOffer />}
     </>
   );
 
+  const showFooter = (tab === 'improve' || tab === 'refine') && hasResult;
+
   return (
-    <div className="pl-card" style={style} ref={innerRef} role="dialog" aria-label="Promptly">
+    <div
+      className={`pl-card pl-grow-${grows}`}
+      style={style}
+      role="dialog"
+      aria-label="Promptly"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          closePanel();
+        }
+      }}
+    >
       <div className="pl-panel-head" onPointerDown={onHeaderDown}>
         <div className="pl-seg pl-tabs" role="tablist" aria-label="Promptly panel">
           {TABS.map((t) => (
@@ -290,7 +280,8 @@ export function Card({
         <div className="pl-head-right">
           <button
             className={`pl-btn pl-btn-ghost pl-icon-btn pl-account${tab === 'account' ? ' pl-tab-active' : ''}`}
-            title={account ? `Signed in as ${account}` : 'Sign in to sync your library'}
+            data-tip={account ? `Signed in as ${account}` : 'Sign in to sync your library'}
+            data-tip-align="end"
             onClick={() => setTab('account')}
           >
             {account ? (
@@ -304,7 +295,8 @@ export function Card({
           </button>
           <button
             className="pl-btn pl-btn-ghost pl-icon-btn pl-close"
-            title="Close"
+            data-tip="Close · Esc"
+            data-tip-align="end"
             aria-label="Close Promptly panel"
             onClick={closePanel}
           >
@@ -427,6 +419,28 @@ export function Card({
           {tab === 'account' && <AccountView />}
         </div>
       </div>
+
+      {showFooter && (
+        <div className="pl-panel-foot pl-actions">
+          <button className="pl-btn pl-btn-ghost pl-dismiss" onClick={dismissImprove}>
+            Dismiss
+          </button>
+          {!unchanged && (
+            <>
+              <button className="pl-btn pl-btn-secondary pl-copy" onClick={copyImproved}>
+                {copyState === 'copied'
+                  ? 'Copied ✓'
+                  : copyState === 'failed'
+                    ? 'Copy failed'
+                    : 'Copy'}
+              </button>
+              <button className="pl-btn pl-btn-primary pl-accept" onClick={acceptImprove}>
+                Accept
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -268,3 +268,95 @@ test('a dragged panel cannot leave the window', async () => {
   expect(inside((await page.locator('.pl-card').boundingBox())!, vp)).toBe(true);
   await page.close();
 });
+
+test('toolbar docks to the framed composer, not the bare editor inside it', async () => {
+  const page = await context.newPage();
+  await page.goto('http://localhost:4173/composer.html');
+  await typePrompt(page, '#editor', 'make website');
+  await expect(page.locator('.pl-badge')).toBeVisible({ timeout: 5000 });
+  const frame = (await page.locator('#composer').boundingBox())!;
+  await expect(async () => {
+    const tool = (await page.locator('.pl-badge-wrap').boundingBox())!;
+    expect(Math.round(tool.x + tool.width)).toBe(Math.round(frame.x + frame.width));
+    // Docked just outside the frame, above or below it.
+    const gap =
+      tool.y >= frame.y ? tool.y - (frame.y + frame.height) : frame.y - (tool.y + tool.height);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThanOrEqual(10);
+  }).toPass({ timeout: 3000 });
+  await page.close();
+});
+
+for (const [name, url, editor] of [
+  ['composer at the bottom', 'textarea.html', '#chat'],
+  ['composer at the top', 'topchat.html', '#chat'],
+  ['composer mid-page', 'composer.html', '#editor'],
+] as const) {
+  test(`panel stays attached and nothing moves when switching tabs (${name})`, async () => {
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 1020, height: 700 });
+    await page.goto(`http://localhost:4173/${url}`);
+    await typePrompt(page, editor, 'make website');
+    await expect(page.locator('.pl-badge')).toBeVisible({ timeout: 5000 });
+    await page.waitForTimeout(300);
+    const toolBefore = (await page.locator('.pl-badge-wrap').boundingBox())!;
+    await page.locator('.pl-library-btn').click();
+    await expect(page.locator('.pl-card')).toBeVisible();
+    await page.waitForTimeout(250);
+    expect(await page.locator('.pl-badge-wrap').boundingBox()).toEqual(toolBefore);
+
+    const vp = page.viewportSize()!;
+    const pinned = async () => {
+      const tool = (await page.locator('.pl-badge-wrap').boundingBox())!;
+      const card = (await page.locator('.pl-card').boundingBox())!;
+      expect(inside(card, vp)).toBe(true);
+      expect(overlap(card, tool)).toBe(false);
+      expect(overlap(card, (await page.locator(editor).boundingBox())!)).toBe(false);
+      // The edge facing the toolbar sits right next to it.
+      return card.y > tool.y ? card.y - (tool.y + tool.height) : tool.y - (card.y + card.height);
+    };
+    const gap = await pinned();
+    expect(gap).toBeLessThanOrEqual(10);
+    for (const tab of ['Public', 'Personal']) {
+      await page.locator('.pl-tab', { hasText: tab }).click();
+      await page.waitForTimeout(250);
+      expect(await pinned()).toBe(gap);
+    }
+    for (const tab of ['Breakdown', 'Refine', 'Library']) {
+      await page.locator('.pl-tabs .pl-tab', { hasText: tab }).first().click();
+      await page.waitForTimeout(250);
+      expect(await pinned()).toBe(gap);
+    }
+    expect(await page.locator('.pl-badge-wrap').boundingBox()).toEqual(toolBefore);
+    await page.close();
+  });
+}
+
+test('Escape closes the panel', async () => {
+  const page = await context.newPage();
+  await page.goto('http://localhost:4173/textarea.html');
+  await typePrompt(page, '#chat', 'make website');
+  await expect(page.locator('.pl-badge')).toBeVisible({ timeout: 5000 });
+  await page.locator('.pl-score').click();
+  await page.locator('.pl-tab', { hasText: 'Breakdown' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.pl-card')).toBeHidden();
+  await page.close();
+});
+
+test('toolbar keeps clear of page text such as a heading above the composer', async () => {
+  const page = await context.newPage();
+  await page.goto('http://localhost:4173/composer.html');
+  await typePrompt(page, '#editor', 'make website');
+  await expect(page.locator('.pl-badge')).toBeVisible({ timeout: 5000 });
+  await page.waitForTimeout(300);
+  const tool = (await page.locator('.pl-badge-wrap').boundingBox())!;
+  const heading = await page.evaluate(() => {
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector('h1')!);
+    const r = range.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  });
+  expect(overlap(tool, heading)).toBe(false);
+  await page.close();
+});

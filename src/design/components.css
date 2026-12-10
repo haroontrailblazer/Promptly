@@ -432,6 +432,62 @@
   white-space: nowrap;
 }
 
+/* ---------- Tooltip: <button data-tip="…"> ----------
+ * Opens above by default; `.pl-tips-down` on a container (or the panel header)
+ * opens them below. data-tip-align="start|end" pins the bubble to one edge so
+ * it never runs off the toolbar's outer ends. Shows after a short delay. */
+.pl-theme [data-tip] {
+  position: relative;
+}
+.pl-theme [data-tip]::after {
+  --tip-x: -50%;
+  --tip-shift: 3px;
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  z-index: 10;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--pl-ink);
+  color: var(--pl-inverse);
+  box-shadow: var(--pl-shadow-sm);
+  font: var(--pl-weight-medium) var(--pl-text-xs) / 1.2 var(--pl-font);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(var(--tip-x), var(--tip-shift));
+  transition:
+    opacity var(--pl-dur-fast) var(--pl-ease),
+    transform var(--pl-dur-fast) var(--pl-ease);
+}
+.pl-theme [data-tip]:hover::after,
+.pl-theme [data-tip]:focus-visible::after {
+  --tip-shift: 0px;
+  opacity: 1;
+  transition-delay: 400ms;
+}
+.pl-theme :is(.pl-tips-down, .pl-panel-head) [data-tip]::after {
+  --tip-shift: -3px;
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+.pl-theme :is(.pl-tips-down, .pl-panel-head) [data-tip]:hover::after,
+.pl-theme :is(.pl-tips-down, .pl-panel-head) [data-tip]:focus-visible::after {
+  --tip-shift: 0px;
+}
+.pl-theme [data-tip-align='start']::after {
+  --tip-x: 0%;
+  left: 0;
+}
+.pl-theme [data-tip-align='end']::after {
+  --tip-x: 0%;
+  left: auto;
+  right: 0;
+}
+
 /* ---------- Focus: one visible ring everywhere ---------- */
 .pl-theme :is(button, a, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--pl-accent);
@@ -446,6 +502,16 @@
   from {
     opacity: 0;
     transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pl-in-down {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
   }
   to {
     opacity: 1;

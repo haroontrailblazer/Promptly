@@ -5,18 +5,23 @@ import { BookOpenIcon, EllipsisIcon, PMark, SparklesIcon } from '../ui/icons';
 
 export { PMark };
 
-/** Glass pill that floats next to the prompt box. */
+/** Glass pill docked to the composer. Tooltips open on `tipSide`. */
 export function Toolbar({
   style,
   innerRef,
+  tipSide = 'up',
 }: {
   style: CSSProperties;
   innerRef?: Ref<HTMLDivElement>;
+  tipSide?: 'up' | 'down';
 }) {
-  const { analysis, openPanel, startImprove } = useOverlayStore();
+  const { analysis, cardOpen, tab, openPanel, closePanel, startImprove } = useOverlayStore();
   const score = analysis?.score.overall ?? null;
   const band = score === null ? null : bandOf(score);
+  const showing = (t: typeof tab) => cardOpen && tab === t;
 
+  // Each button toggles its own view: a second click closes the panel.
+  const toggle = (t: typeof tab) => (showing(t) ? closePanel() : openPanel(t));
   const improveNow = () => {
     openPanel('improve');
     void startImprove();
@@ -26,7 +31,7 @@ export function Toolbar({
 
   return (
     <div
-      className="pl-badge-wrap"
+      className={`pl-badge-wrap pl-tips-${tipSide}`}
       style={style}
       ref={innerRef}
       role="toolbar"
@@ -34,21 +39,24 @@ export function Toolbar({
     >
       <button
         className="pl-tool pl-badge"
-        title="Promptly: prompt breakdown"
+        data-tip="Prompt breakdown"
+        data-tip-align="start"
         aria-label="Promptly: open prompt breakdown"
-        onClick={() => openPanel('breakdown')}
+        aria-pressed={showing('breakdown')}
+        onClick={() => toggle('breakdown')}
       >
         <PMark size={14} />
       </button>
-      <button className="pl-improve-btn" title="Improve prompt" onClick={improveNow}>
+      <button className="pl-improve-btn" data-tip="Rewrite this prompt" onClick={improveNow}>
         <SparklesIcon size={14} />
         Improve
       </button>
       <button
         className="pl-tool pl-library-btn"
-        title="Prompt library"
+        data-tip="Prompt library"
         aria-label="Open the prompt library"
-        onClick={() => openPanel('library')}
+        aria-pressed={showing('library')}
+        onClick={() => toggle('library')}
       >
         <BookOpenIcon size={15} />
       </button>
@@ -56,9 +64,9 @@ export function Toolbar({
       {score !== null && band && (
         <button
           className={`pl-score pl-${band.band}`}
-          title={`Prompt score ${score} (${band.label}). Open the breakdown`}
+          data-tip={`${band.label} prompt · see why`}
           aria-label={`Prompt score ${score}, ${band.label}. Open the breakdown`}
-          onClick={() => openPanel('breakdown')}
+          onClick={() => toggle('breakdown')}
         >
           <span className="pl-score-dot" aria-hidden="true" />
           <span className="pl-score-num">{score}</span>
@@ -66,7 +74,8 @@ export function Toolbar({
       )}
       <button
         className="pl-tool pl-menu"
-        title="Promptly settings"
+        data-tip="Settings"
+        data-tip-align="end"
         aria-label="Promptly settings"
         onClick={openSettings}
       >

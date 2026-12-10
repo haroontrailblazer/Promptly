@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useOverlayStore } from './store';
 import { getEditorText } from '../content/editor';
 import type { LibraryPrompt } from '../shared/types';
+import { ArrowLeftIcon, BookOpenIcon, ChevronRightIcon, PlusIcon, SearchIcon } from '../ui/icons';
 import type { AuthResponse, BgRequest, LibraryResponse } from '../shared/messages';
 
 const send = <T,>(msg: BgRequest) => chrome.runtime.sendMessage(msg) as Promise<T>;
@@ -83,10 +84,14 @@ export function LibraryView() {
         <div className="pl-lib-text">{selected.text}</div>
         <div className="pl-actions">
           <button className="pl-btn pl-btn-ghost pl-dismiss" onClick={() => setView('list')}>
-            ← Back
+            <ArrowLeftIcon size={15} />
+            Back
           </button>
           {scope === 'personal' && (
-            <button className="pl-btn pl-btn-secondary pl-copy" onClick={() => remove(selected.id)}>
+            <button
+              className="pl-btn pl-btn-ghost pl-btn-danger"
+              onClick={() => remove(selected.id)}
+            >
               Delete
             </button>
           )}
@@ -100,7 +105,7 @@ export function LibraryView() {
             className="pl-btn pl-btn-primary pl-accept"
             onClick={() => void applyText(selected.text)}
           >
-            ✓ Apply
+            Apply
           </button>
         </div>
       </div>
@@ -124,7 +129,8 @@ export function LibraryView() {
         />
         <div className="pl-actions">
           <button className="pl-btn pl-btn-ghost pl-dismiss" onClick={() => setView('list')}>
-            ← Back
+            <ArrowLeftIcon size={15} />
+            Back
           </button>
           <button className="pl-btn pl-btn-primary pl-accept" onClick={saveNew}>
             Save prompt
@@ -156,36 +162,59 @@ export function LibraryView() {
           </button>
         </div>
         <button className="pl-btn pl-btn-secondary pl-btn-sm" onClick={() => setView('new')}>
-          + New prompt
+          <PlusIcon size={14} />
+          New prompt
         </button>
       </div>
-      <input
-        className="pl-input pl-lib-search"
-        placeholder="Search library…"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
+      <label className="pl-search">
+        <SearchIcon size={14} />
+        <input
+          className="pl-input"
+          placeholder="Search prompts"
+          aria-label="Search prompts"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </label>
       {error && <div className="pl-error">{error}</div>}
-      {filtered.map((p) => (
-        <button
-          key={p.id}
-          className="pl-lib-row"
-          onClick={() => {
-            setSelected(p);
-            setView('detail');
-          }}
-        >
-          <b>{p.title}</b>
-          <span>{p.text.slice(0, 90)}</span>
-        </button>
-      ))}
+      {filtered.length > 0 && (
+        <div className="pl-lib-list">
+          {filtered.map((p) => (
+            <button
+              key={p.id}
+              className="pl-lib-row"
+              onClick={() => {
+                setSelected(p);
+                setView('detail');
+              }}
+            >
+              <span className="pl-lib-row-text">
+                <b>{p.title}</b>
+                <span>{p.text.slice(0, 90)}</span>
+              </span>
+              <ChevronRightIcon size={15} />
+            </button>
+          ))}
+        </div>
+      )}
       {filtered.length === 0 && !error && (
         <div className="pl-empty-state">
-          <b>No prompts found in your {scope === 'personal' ? 'Personal' : 'Public'} Library</b>
+          <span className="pl-empty-mark pl-empty-mark-soft">
+            <BookOpenIcon size={17} />
+          </span>
+          <b>
+            {query.trim()
+              ? 'No matching prompts'
+              : scope === 'personal'
+                ? 'No saved prompts yet'
+                : 'No public prompts yet'}
+          </b>
           <span>
-            {scope === 'personal'
-              ? 'Save your favorite prompts and they will appear here.'
-              : 'Public prompts will appear here.'}
+            {query.trim()
+              ? 'Try a different word.'
+              : scope === 'personal'
+                ? 'Save prompts you reuse and they show up here.'
+                : 'Shared prompts from the community show up here.'}
           </span>
           {scope === 'personal' && editor && getEditorText(editor).trim() && (
             <button className="pl-btn pl-btn-primary pl-accept" onClick={saveCurrent}>

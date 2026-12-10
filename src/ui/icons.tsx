@@ -115,3 +115,28 @@ export const ServerIcon = ({ size }: P) => (
     <path d="M6 7h.01M6 17h.01" />
   </Icon>
 );
+
+export const PlusIcon = ({ size }: P) => (
+  <Icon size={size}>
+    <path d="M12 5v14M5 12h14" />
+  </Icon>
+);
+
+export const SearchIcon = ({ size }: P) => (
+  <Icon size={size}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.5-3.5" />
+  </Icon>
+);
+
+export const ChevronRightIcon = ({ size }: P) => (
+  <Icon size={size}>
+    <path d="m9 18 6-6-6-6" />
+  </Icon>
+);
+
+export const ArrowLeftIcon = ({ size }: P) => (
+  <Icon size={size}>
+    <path d="M19 12H5M12 19l-7-7 7-7" />
+  </Icon>
+);
